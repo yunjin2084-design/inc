@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School AI 챗봇</title>
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Myeongjo:wght@400;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.botframework.com/botframework-webchat/latest/webchat.js"></script>
+  <style>
+    :root {
+      --rose:    #C97880;   /* #D86F76 를 채도 낮춤 */
+      --mint:    #8ECEC6;   /* #AFEEE6 를 채도 낮춤 */
+      --rose-lt: #F2E4E5;
+      --mint-lt: #DFF4F1;
+      --bg:      #FAF7F6;
+      --surface: #FFFFFF;
+      --text:    #3D3535;
+      --muted:   #9E8C8C;
+      --border:  #E8DCDB;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Gowun Dodum', serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      /* 부드러운 배경 — 두 컬러 아주 연하게 */
+      background-image:
+        radial-gradient(ellipse 60% 50% at 15% 20%, rgba(201,120,128,0.10) 0%, transparent 70%),
+        radial-gradient(ellipse 50% 60% at 85% 80%, rgba(142,206,198,0.12) 0%, transparent 70%);
+    }
+
+    /* ── 챗봇 카드 ── */
+    .chat-card {
+      width:  50vw;
+      height: 66.7vh;
+      min-width: 340px;
+      min-height: 480px;
+      background: var(--surface);
+      border-radius: 20px;
+      box-shadow:
+        0 4px 24px rgba(201,120,128,0.10),
+        0 1px  4px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      animation: fadeUp 0.5s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── 헤더 ── */
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, var(--rose-lt) 0%, var(--mint-lt) 100%);
+      flex-shrink: 0;
+    }
+
+    .header-left { display: flex; align-items: center; gap: 12px; }
+
+    .avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--rose), var(--mint));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+    }
+
+    .header-info h1 {
+      font-family: 'Nanum Myeongjo', serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.2px;
+    }
+    .header-info p {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    .status {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: rgba(255,255,255,0.7);
+    }
+    .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #7EC8A0;
+      animation: blink 2.4s ease infinite;
+    }
+    @keyframes blink {
+      0%,100% { opacity: 1; } 50% { opacity: 0.3; }
+    }
+
+    /* ── WebChat 영역 ── */
+    #webchat { flex: 1; overflow: hidden; }
+
+    /* ── 푸터 ── */
+    .card-footer {
+      padding: 8px 20px;
+      text-align: center;
+      font-size: 10px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      letter-spacing: 0.4px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="chat-card">
+
+  <!-- 헤더 -->
+  <div class="card-header">
+    <div class="header-left">
+      <div class="avatar">🌸</div>
+      <div class="header-info">
+        <h1>School AI 챗봇</h1>
+        <p>무엇이든 물어보세요</p>
+      </div>
+    </div>
+    <div class="status">
+      <div class="dot"></div>
+      온라인
+    </div>
+  </div>
+
+  <!-- WebChat -->
+  <div id="webchat"></div>
+
+  <!-- 푸터 -->
+  <div class="card-footer">Powered by Microsoft Copilot Studio</div>
+
+</div>
+
+<script>
+(async function () {
+
+  // ── 1. Direct Line 토큰 가져오기 (Copilot Studio 토큰 엔드포인트)
+  const TOKEN_URL =
+    'https://defaultb10d9aacf0be4a3381e33d78ed4fe2.b9.environment.api.powerplatform.com/powervirtualagents/botsbyschema/cre4a_schoolaenZUE/directline/token?api-version=2022-03-01-preview';
+
+  let directLine;
+  try {
+    const res   = await fetch(TOKEN_URL);
+    const json  = await res.json();
+    const token = json.token;
+
+    directLine = window.WebChat.createDirectLine({ token });
+  } catch (e) {
+    // 토큰을 가져올 수 없는 경우 — iframe 폴백
+    document.getElementById('webchat').innerHTML =
+      `<iframe
+         src="https://copilotstudio.microsoft.com/environments/Default-62ae463a-9f12-4edf-8544-4f6ca3834524/bots/cre4a_schoolaenZUE/webchat?__version__=2"
+         style="width:100%;height:100%;border:none;"
+         allow="microphone">
+       </iframe>`;
+    return;
+  }
+
+  // ── 2. 스타일 설정
+  const styleOptions = {
+
+    // 전체 폰트
+    fontFamily: "'Gowun Dodum', serif",
+    fontSize:   14,
+
+    // 배경
+    backgroundColor: '#FAF7F6',
+
+    // ── 봇 말풍선
+    bubbleBackground:        '#FFFFFF',
+    bubbleBorderColor:       '#E4D8D8',
+    bubbleBorderRadius:      14,
+    bubbleBorderStyle:       'solid',
+    bubbleBorderWidth:       1,
+    bubbleTextColor:         '#3D3535',
+
+    // ── 사용자 말풍선
+    bubbleFromUserBackground:    'transparent',
+    bubbleFromUserBorderColor:   '#C97880',
+    bubbleFromUserBorderRadius:  14,
+    bubbleFromUserBorderStyle:   'solid',
+    bubbleFromUserBorderWidth:   1,
+    bubbleFromUserTextColor:     '#3D3535',
+
+    // ── 아바타
+    botAvatarInitials:  '🌸',
+    userAvatarInitials: 'ME',
+    botAvatarBackgroundColor:  '#F2E4E5',
+    userAvatarBackgroundColor: '#DFF4F1',
+
+    // ── 입력창
+    sendBoxBackground:        '#FFFFFF',
+    sendBoxBorderBottom:      '1px solid #E4D8D8',
+    sendBoxBorderLeft:        'none',
+    sendBoxBorderRight:       'none',
+    sendBoxBorderTop:         '1px solid #E4D8D8',
+    sendBoxTextColor:         '#3D3535',
+    sendBoxPlaceholderColor:  '#B8A8A8',
+
+    // ── 전송 버튼 (테두리만, 색 없음)
+    sendBoxButtonColor:       '#C97880',
+    sendBoxButtonColorOnFocus:'#8ECEC6',
+    sendBoxButtonColorOnHover:'#8ECEC6',
+
+    // ── Suggested Actions 버튼 (테두리만)
+    suggestedActionBackground:           'transparent',
+    suggestedActionBorderColor:          '#C97880',
+    suggestedActionBorderStyle:          'solid',
+    suggestedActionBorderWidth:          1,
+    suggestedActionBorderRadius:         20,
+    suggestedActionTextColor:            '#C97880',
+    suggestedActionBackgroundColorOnHover:'rgba(201,120,128,0.08)',
+    suggestedActionTextColorOnHover:     '#3D3535',
+
+    // ── 타임스탬프 & 상태
+    timestampColor:   '#B8A8A8',
+    timestampFormat:  'relative',
+
+    // ── 스크롤바 숨김
+    hideScrollToEndButton: false,
+
+    // 말풍선 최대 너비
+    bubbleMaxWidth: 420,
+  };
+
+  // ── 3. 렌더
+  window.WebChat.renderWebChat(
+    {
+      directLine,
+      styleOptions,
+      locale: 'ko-KR',
+    },
+    document.getElementById('webchat')
+  );
+
+})();
+</script>
+
+</body>
+</html>
